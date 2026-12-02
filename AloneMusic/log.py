@@ -20,6 +20,9 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.ERROR)
 logging.getLogger("pyrogram").setLevel(logging.ERROR)
 logging.getLogger("rtgcalls").setLevel(logging.ERROR)
+logging.getLogger("aioice").setLevel(logging.ERROR)
+logging.getLogger("aiortc").setLevel(logging.ERROR)
+logging.getLogger("av").setLevel(logging.ERROR)
 
 
 def LOGGER(name: str) -> logging.Logger:
