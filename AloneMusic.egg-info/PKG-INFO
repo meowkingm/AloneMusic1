@@ -1,13 +1,13 @@
 Metadata-Version: 2.4
 Name: AloneMusic
 Version: 0.1.0
-Summary: 🎵 Advanced Telegram Music Bot by TheAloneTeam — PyroFork + ntgcalls + YouTube + Spotify
+Summary: 🎵 Advanced Telegram Music Bot by TheAloneTeam — PyroFork + RTgCalls + YouTube + Spotify
 Author-email: TheAloneTeam <riteshcoderx@gmail.com>
 License: MIT
 Project-URL: Repository, https://github.com/TheAloneTeam/AloneMusic
 Project-URL: Issues, https://github.com/TheAloneTeam/AloneMusic/issues
 Project-URL: Changelog, https://github.com/TheAloneTeam/AloneMusic/blob/master/CHANGELOG.md
-Keywords: telegram,music,bot,pyrogram,pyrofork,pytgcalls,youtube,spotify
+Keywords: telegram,music,bot,pyrogram,pyrofork,rtgcalls,youtube,spotify
 Classifier: Environment :: Console
 Classifier: Framework :: AsyncIO
 Classifier: Intended Audience :: Developers
@@ -37,8 +37,7 @@ Requires-Dist: unidecode>=1.4.0
 Requires-Dist: tgcrypto>=1.2.5
 Requires-Dist: pyrofork>=2.3.45
 Requires-Dist: ffmpeg-python>=0.2.0
-Requires-Dist: py-tgcalls==3.0.0
-Requires-Dist: ntgcalls==3.0.5
+Requires-Dist: rtgcalls[webrtc] @ git+https://github.com/TheAloneTeam/RTgCalls.git@v0.1.5
 Requires-Dist: motor>=3.7.1
 Requires-Dist: psutil>=5.9.8
 Requires-Dist: heroku3>=5.2.1

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "AloneMusic"
 version = "0.1.0"
-description = "🎵 Advanced Telegram Music Bot by TheAloneTeam — PyroFork + ntgcalls + YouTube + Spotify"
+description = "🎵 Advanced Telegram Music Bot by TheAloneTeam — PyroFork + RTgCalls + YouTube + Spotify"
 readme = "README.md"
 
 requires-python = ">=3.10,<3.13"
@@ -16,7 +16,7 @@ authors = [
   { name = "TheAloneTeam", email = "riteshcoderx@gmail.com" }
 ]
 
-keywords = ["telegram", "music", "bot", "pyrogram", "pyrofork", "pytgcalls", "youtube", "spotify"]
+keywords = ["telegram", "music", "bot", "pyrogram", "pyrofork", "rtgcalls", "youtube", "spotify"]
 
 classifiers = [
   "Environment :: Console",
@@ -48,7 +48,7 @@ dependencies = [
   "tgcrypto>=1.2.5",
   "pyrofork>=2.3.45",
   "ffmpeg-python>=0.2.0",
-  "rtgcalls[webrtc] @ git+https://github.com/TheAloneTeam/RTgCalls.git@v0.1.4",
+  "rtgcalls[webrtc] @ git+https://github.com/TheAloneTeam/RTgCalls.git@v0.1.5",
   "motor>=3.7.1",
   "psutil>=5.9.8",
   "heroku3>=5.2.1",
