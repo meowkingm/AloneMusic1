@@ -12,7 +12,7 @@ import string
 
 from pyrogram import filters
 from pyrogram.types import InlineKeyboardMarkup, InputMediaPhoto, Message
-from pytgcalls.exceptions import NoActiveGroupCall
+from rtgcalls import GroupCallNotFoundError as NoActiveGroupCall
 
 import config
 from AloneMusic import (

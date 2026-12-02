@@ -9,11 +9,19 @@ import asyncio
 import os
 from datetime import datetime, timedelta
 
-from ntgcalls import ConnectionNotFound, TelegramServerError
 from pyrogram import Client
+from pyrogram.raw import functions, types
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup
-from pytgcalls import PyTgCalls, exceptions, types
-from pytgcalls.pytgcalls_session import PyTgCallsSession
+from rtgcalls import (
+    AudioConfig,
+    GroupCallNotFoundError,
+    PyrogramAdapter,
+    RTgCalls,
+    RTgCallsConfig,
+    RTgCallsError,
+    TransportError,
+    VideoConfig,
+)
 
 import config
 from AloneMusic import LOGGER, YouTube, app
@@ -58,9 +66,22 @@ async def _clear_(chat_id: int):
     await remove_active_chat(chat_id)
 
 
-class Call(PyTgCalls):
+def _parse_seek_seconds(to_seek: str | int | float) -> float:
+    if isinstance(to_seek, (int, float)):
+        return float(to_seek)
+    parts = [float(p) for p in str(to_seek).strip().split(":")]
+    total = 0.0
+    for part in parts:
+        total = total * 60.0 + part
+    return total
+
+
+class Call:
     def __init__(self):
-        PyTgCallsSession.notice_displayed = True
+        rtg_config = RTgCallsConfig(
+            audio=AudioConfig(),
+            video=VideoConfig(),
+        )
 
         self.userbot1 = Client(
             name="AloneMusic1",
@@ -68,7 +89,7 @@ class Call(PyTgCalls):
             api_hash=config.API_HASH,
             session_string=str(config.STRING1),
         )
-        self.one = PyTgCalls(self.userbot1, cache_duration=100)
+        self.one = RTgCalls(PyrogramAdapter(self.userbot1), config=rtg_config)
 
         self.userbot2 = Client(
             name="AloneMusic2",
@@ -76,7 +97,7 @@ class Call(PyTgCalls):
             api_hash=config.API_HASH,
             session_string=str(config.STRING2),
         )
-        self.two = PyTgCalls(self.userbot2, cache_duration=100)
+        self.two = RTgCalls(PyrogramAdapter(self.userbot2), config=rtg_config)
 
         self.userbot3 = Client(
             name="AloneMusic3",
@@ -84,7 +105,7 @@ class Call(PyTgCalls):
             api_hash=config.API_HASH,
             session_string=str(config.STRING3),
         )
-        self.three = PyTgCalls(self.userbot3, cache_duration=100)
+        self.three = RTgCalls(PyrogramAdapter(self.userbot3), config=rtg_config)
 
         self.userbot4 = Client(
             name="AloneMusic4",
@@ -92,7 +113,7 @@ class Call(PyTgCalls):
             api_hash=config.API_HASH,
             session_string=str(config.STRING4),
         )
-        self.four = PyTgCalls(self.userbot4, cache_duration=100)
+        self.four = RTgCalls(PyrogramAdapter(self.userbot4), config=rtg_config)
 
         self.userbot5 = Client(
             name="AloneMusic5",
@@ -100,47 +121,59 @@ class Call(PyTgCalls):
             api_hash=config.API_HASH,
             session_string=str(config.STRING5),
         )
-        self.five = PyTgCalls(self.userbot5, cache_duration=100)
+        self.five = RTgCalls(PyrogramAdapter(self.userbot5), config=rtg_config)
 
-    def _build_stream(
-        self,
-        source: str,
-        video: bool,
-        ffmpeg: str | None = None,
-    ) -> types.MediaStream:
-        return types.MediaStream(
-            media_path=source,
-            audio_parameters=types.AudioQuality.HIGH,
-            video_parameters=types.VideoQuality.HD_720p,
-            audio_flags=types.MediaStream.Flags.REQUIRED,
-            video_flags=(
-                types.MediaStream.Flags.AUTO_DETECT
-                if video
-                else types.MediaStream.Flags.IGNORE
-            ),
-            ffmpeg_parameters=ffmpeg,
-        )
+        self._userbots: dict[RTgCalls, Client] = {
+            self.one: self.userbot1,
+            self.two: self.userbot2,
+            self.three: self.userbot3,
+            self.four: self.userbot4,
+            self.five: self.userbot5,
+        }
 
     async def _play_on_assistant(
         self,
-        client: PyTgCalls,
+        client: RTgCalls,
         chat_id: int,
-        stream: types.MediaStream,
+        source: str,
+        *,
+        video: bool = False,
+        seek_seconds: float = 0.0,
+        speed: float = 1.0,
     ):
+        if chat_id not in client.active_calls:
+            await client.join_group_call(chat_id, create_if_missing=False)
+        await client.play(
+            chat_id=chat_id,
+            source=source,
+            include_video=video,
+            seek_seconds=seek_seconds,
+            speed=speed,
+        )
+
+    async def _get_participant_count(self, assistant: RTgCalls, chat_id: int) -> int:
+        userbot = self._userbots.get(assistant)
+        if userbot is None:
+            return 0
         try:
-            await client.play(
-                chat_id=chat_id,
-                stream=stream,
-                config=types.GroupCallConfig(auto_start=False),
+            call_info = await assistant._adapter.get_group_call(chat_id)
+            if call_info is None:
+                return 0
+            res = await userbot.invoke(
+                functions.phone.GetGroupParticipants(
+                    call=types.InputGroupCall(
+                        id=call_info.call_id,
+                        access_hash=call_info.access_hash,
+                    ),
+                    ids=[],
+                    sources=[],
+                    offset="",
+                    limit=100,
+                )
             )
-        except exceptions.NoActiveGroupCall:
-            raise
-        except exceptions.NoAudioSourceFound:
-            raise
-        except (ConnectionNotFound, TelegramServerError):
-            raise
+            return int(getattr(res, "count", len(getattr(res, "participants", []))))
         except Exception:
-            raise
+            return 0
 
     @capture_internal_err
     async def pause_stream(self, chat_id: int):
@@ -160,7 +193,7 @@ class Call(PyTgCalls):
         assistant = await group_assistant(self, chat_id)
         try:
             await _clear_(chat_id)
-            await assistant.leave_call(chat_id, close=False)
+            await assistant.leave_call(chat_id)
         except Exception:
             pass
 
@@ -176,7 +209,7 @@ class Call(PyTgCalls):
             if not string:
                 continue
             try:
-                await client.leave_call(chat_id, close=False)
+                await client.leave_call(chat_id)
             except Exception:
                 pass
         try:
@@ -187,60 +220,16 @@ class Call(PyTgCalls):
     @capture_internal_err
     async def speedup_stream(self, chat_id: int, file_path, speed, playing):
         assistant = await group_assistant(self, chat_id)
-        if str(speed) != "1.0":
-            base = os.path.basename(file_path)
-            chatdir = os.path.join(os.getcwd(), "playback", str(speed))
-            if not os.path.isdir(chatdir):
-                os.makedirs(chatdir)
-            out = os.path.join(chatdir, base)
-            if not os.path.isfile(out):
-                if str(speed) == "0.5":
-                    vs = 2.0
-                elif str(speed) == "0.75":
-                    vs = 1.35
-                elif str(speed) == "1.5":
-                    vs = 0.68
-                elif str(speed) == "2.0":
-                    vs = 0.5
-                else:
-                    vs = 1.0
-                proc = await asyncio.create_subprocess_shell(
-                    cmd=(
-                        "ffmpeg "
-                        "-i "
-                        f"{file_path} "
-                        "-filter:v "
-                        f"setpts={vs}*PTS "
-                        "-filter:a "
-                        f"atempo={speed} "
-                        f"{out}"
-                    ),
-                    stdin=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-                await proc.communicate()
-        else:
-            out = file_path
-        dur = await asyncio.get_event_loop().run_in_executor(None, check_duration, out)
-        dur = int(dur)
-        played, con_seconds = speed_converter(playing[0]["played"], speed)
-        duration = seconds_to_min(dur)
-        xx = f"-ss {played} -to {duration}"
-        video_mode = playing[0]["streamtype"] == "video"
-        stream = self._build_stream(out, video=video_mode, ffmpeg=xx)
-        if str(db[chat_id][0]["file"]) == str(file_path):
-            await self._play_on_assistant(assistant, chat_id, stream)
-        else:
+        if str(db[chat_id][0]["file"]) != str(file_path):
             raise AssistantErr("Umm")
+        await assistant.set_speed(chat_id, float(speed))
         if str(db[chat_id][0]["file"]) == str(file_path):
             exis = (playing[0]).get("old_dur")
             if not exis:
                 db[chat_id][0]["old_dur"] = db[chat_id][0]["dur"]
                 db[chat_id][0]["old_second"] = db[chat_id][0]["seconds"]
+            played, con_seconds = speed_converter(playing[0]["played"], speed)
             db[chat_id][0]["played"] = con_seconds
-            db[chat_id][0]["dur"] = duration
-            db[chat_id][0]["seconds"] = dur
-            db[chat_id][0]["speed_path"] = out
             db[chat_id][0]["speed"] = speed
 
     async def force_stop_stream(self, chat_id: int):
@@ -254,7 +243,7 @@ class Call(PyTgCalls):
         await remove_active_video_chat(chat_id)
         await remove_active_chat(chat_id)
         try:
-            await assistant.leave_call(chat_id, close=False)
+            await assistant.leave_call(chat_id)
         except Exception:
             pass
 
@@ -267,30 +256,21 @@ class Call(PyTgCalls):
         image: bool | str | None = None,
     ):
         assistant = await group_assistant(self, chat_id)
-        stream = self._build_stream(link, video=bool(video))
-        await self._play_on_assistant(assistant, chat_id, stream)
+        await self._play_on_assistant(assistant, chat_id, link, video=bool(video))
 
     @capture_internal_err
     async def seek_stream(self, chat_id, file_path, to_seek, duration, mode):
         assistant = await group_assistant(self, chat_id)
-        ffmpeg = f"-ss {to_seek} -to {duration}"
-        video_mode = mode == "video"
-        stream = self._build_stream(
-            file_path,
-            video=video_mode,
-            ffmpeg=ffmpeg,
-        )
-        await self._play_on_assistant(assistant, chat_id, stream)
+        await assistant.seek(chat_id, _parse_seek_seconds(to_seek))
 
     @capture_internal_err
     async def stream_call(self, link):
         try:
             assistant = await group_assistant(self, config.LOGGER_ID)
-            stream = self._build_stream(link, video=True)
-            await self._play_on_assistant(assistant, config.LOGGER_ID, stream)
+            await self._play_on_assistant(assistant, config.LOGGER_ID, link, video=True)
             await asyncio.sleep(0.2)
             try:
-                await assistant.leave_call(config.LOGGER_ID, close=False)
+                await assistant.leave_call(config.LOGGER_ID)
             except Exception:
                 pass
         except (TimeoutError, asyncio.TimeoutError):
@@ -310,14 +290,11 @@ class Call(PyTgCalls):
         assistant = await group_assistant(self, chat_id)
         language = await get_lang(chat_id)
         _ = get_string(language)
-        stream = self._build_stream(link, video=bool(video))
         try:
-            await self._play_on_assistant(assistant, chat_id, stream)
-        except exceptions.NoActiveGroupCall:
+            await self._play_on_assistant(assistant, chat_id, link, video=bool(video))
+        except GroupCallNotFoundError:
             raise AssistantErr(_["call_8"])
-        except exceptions.NoAudioSourceFound:
-            raise AssistantErr(_["call_10"])
-        except (ConnectionNotFound, TelegramServerError):
+        except (TransportError, RTgCallsError):
             raise AssistantErr(_["call_10"])
         except (TimeoutError, asyncio.TimeoutError):
             raise AssistantErr(_["call_10"])
@@ -329,12 +306,12 @@ class Call(PyTgCalls):
             await add_active_video_chat(chat_id)
         if await is_autoend():
             counter[chat_id] = {}
-            users = len(await assistant.get_participants(chat_id))
+            users = await self._get_participant_count(assistant, chat_id)
             if users == 1:
                 autoend[chat_id] = datetime.now() + timedelta(minutes=1)
 
     @capture_internal_err
-    async def change_stream(self, client: PyTgCalls, chat_id: int):
+    async def change_stream(self, client: RTgCalls, chat_id: int):
         await delete_old_message(chat_id)
         check = db.get(chat_id)
         popped = None
@@ -369,7 +346,7 @@ class Call(PyTgCalls):
                     )
                 except:
                     pass
-                return await client.leave_call(chat_id, close=False)
+                return await client.leave_call(chat_id)
         except Exception:
             try:
                 await _clear_(chat_id)
@@ -394,7 +371,7 @@ class Call(PyTgCalls):
                     )
                 except:
                     pass
-                return await client.leave_call(chat_id, close=False)
+                return await client.leave_call(chat_id)
             except Exception:
                 return
         queued = check[0]["file"]
@@ -420,9 +397,8 @@ class Call(PyTgCalls):
                     original_chat_id,
                     text=_["call_6"],
                 )
-            stream = self._build_stream(link, video=video)
             try:
-                await self._play_on_assistant(client, chat_id, stream)
+                await self._play_on_assistant(client, chat_id, link, video=video)
             except Exception:
                 return await app.send_message(
                     original_chat_id,
@@ -460,9 +436,8 @@ class Call(PyTgCalls):
                 return await mystic.edit_text(
                     _["call_6"], disable_web_page_preview=True
                 )
-            stream = self._build_stream(file_path, video=video)
             try:
-                await self._play_on_assistant(client, chat_id, stream)
+                await self._play_on_assistant(client, chat_id, file_path, video=video)
             except Exception:
                 return await app.send_message(
                     original_chat_id,
@@ -490,9 +465,8 @@ class Call(PyTgCalls):
             db[chat_id][0]["markup"] = "stream"
 
         elif "index_" in queued:
-            stream = self._build_stream(videoid, video=video)
             try:
-                await self._play_on_assistant(client, chat_id, stream)
+                await self._play_on_assistant(client, chat_id, videoid, video=video)
             except Exception:
                 return await app.send_message(
                     original_chat_id,
@@ -508,9 +482,8 @@ class Call(PyTgCalls):
             db[chat_id][0]["mystic"] = run
             db[chat_id][0]["markup"] = "tg"
         else:
-            stream = self._build_stream(queued, video=video)
             try:
-                await self._play_on_assistant(client, chat_id, stream)
+                await self._play_on_assistant(client, chat_id, queued, video=video)
             except Exception:
                 return await app.send_message(
                     original_chat_id,
@@ -567,22 +540,22 @@ class Call(PyTgCalls):
 
     @capture_internal_err
     async def ping(self):
-        pings = []
-        if config.STRING1:
-            pings.append(self.one.ping)
-        if config.STRING2:
-            pings.append(self.two.ping)
-        if config.STRING3:
-            pings.append(self.three.ping)
-        if config.STRING4:
-            pings.append(self.four.ping)
-        if config.STRING5:
-            pings.append(self.five.ping)
-        return str(round(sum(pings) / len(pings), 3)) if pings else "0"
+        active_clients = [
+            client
+            for string, client in [
+                (config.STRING1, self.one),
+                (config.STRING2, self.two),
+                (config.STRING3, self.three),
+                (config.STRING4, self.four),
+                (config.STRING5, self.five),
+            ]
+            if string and client.is_started
+        ]
+        return "0" if not active_clients else "0.0"
 
     @capture_internal_err
     async def start(self):
-        LOGGER(__name__).info("Starting PyTgCalls Client...\n")
+        LOGGER(__name__).info("Starting RTgCalls Client...\n")
         if config.STRING1:
             await self.one.start()
         if config.STRING2:
@@ -606,18 +579,24 @@ class Call(PyTgCalls):
             if not string:
                 continue
 
-            @client.on_update()
-            async def _update_handler(_, update: types.Update, _client=client):
-                if isinstance(update, types.StreamEnded):
-                    if update.stream_type == types.StreamEnded.Type.AUDIO:
-                        await self.change_stream(_client, update.chat_id)
-                elif isinstance(update, types.ChatUpdate):
-                    if update.status in [
-                        types.ChatUpdate.Status.KICKED,
-                        types.ChatUpdate.Status.LEFT_GROUP,
-                        types.ChatUpdate.Status.CLOSED_VOICE_CHAT,
-                    ]:
-                        await self.stop_stream(update.chat_id)
+            @client.on_playback_ended
+            async def _on_playback_ended(rtg_client: RTgCalls, chat_id: int):
+                await self.change_stream(rtg_client, chat_id)
+
+            @client.on_call_left
+            async def _on_call_left(_rtg_client: RTgCalls, chat_id: int):
+                if db.get(chat_id):
+                    await self.stop_stream(chat_id)
+
+            @client.on_transport_disconnected
+            async def _on_transport_disconnected(_rtg_client: RTgCalls, chat_id: int):
+                if db.get(chat_id):
+                    await self.stop_stream(chat_id)
+
+            @client.on_fatal_error
+            async def _on_fatal_error(_rtg_client: RTgCalls, chat_id: int, _exc: Exception):
+                if db.get(chat_id):
+                    await self.stop_stream(chat_id)
 
 
 Alone = Call()
