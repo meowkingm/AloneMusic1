@@ -142,7 +142,11 @@ class Call:
         speed: float = 1.0,
     ):
         if chat_id not in client.active_calls:
-            await client.join_group_call(chat_id, create_if_missing=False)
+            await client.join_group_call(
+                chat_id,
+                video_stopped=not video,
+                create_if_missing=False,
+            )
         await client.play(
             chat_id=chat_id,
             source=source,

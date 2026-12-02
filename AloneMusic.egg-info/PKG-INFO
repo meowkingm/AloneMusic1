@@ -37,7 +37,7 @@ Requires-Dist: unidecode>=1.4.0
 Requires-Dist: tgcrypto>=1.2.5
 Requires-Dist: pyrofork>=2.3.45
 Requires-Dist: ffmpeg-python>=0.2.0
-Requires-Dist: rtgcalls[webrtc] @ git+https://github.com/TheAloneTeam/RTgCalls.git@v0.1.5
+Requires-Dist: rtgcalls[webrtc] @ git+https://github.com/TheAloneTeam/RTgCalls.git@v0.1.6
 Requires-Dist: motor>=3.7.1
 Requires-Dist: psutil>=5.9.8
 Requires-Dist: heroku3>=5.2.1
